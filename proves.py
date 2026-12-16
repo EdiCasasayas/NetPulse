@@ -1,5 +1,7 @@
 # Proves del programa
 # s'executa amb: python proves.py
+# Cada prova crida una funcio amb unes dades que coneixem i comprova
+# que el resultat es el que hem calculat a ma.
 
 import json
 
@@ -9,6 +11,7 @@ resultats = []  # True si la prova va be, False si falla
 
 
 def comprovar(nom, obtingut, esperat):
+    # Compara el que ha retornat el programa amb el que esperavem
     if obtingut == esperat:
         print(f"OK     {nom}")
         resultats.append(True)
@@ -18,12 +21,14 @@ def comprovar(nom, obtingut, esperat):
 
 
 def crear_fitxer(nom, text):
+    # Crea un fitxer petit nomes per a les proves
     fitxer = open(nom, "w", encoding="utf-8")
     fitxer.write(text)
     fitxer.close()
 
 
 def nova_sessio(latencies, perduts):
+    # Crea una sessio a ma, sense haver de llegir cap fitxer
     return {"fitxer": "prova", "connexio": "prova", "latencies": latencies,
             "enviats": len(latencies) + perduts, "perduts": perduts}
 
@@ -57,6 +62,7 @@ for r in scorer.puntuar_tots(mitja_perduda):
 comprovar("capping amb un 50 % de pèrdua", categories, ["Crítica", "Crítica", "Crítica"])
 
 print("--- io_handler ---")
+# Aqui comprovem que els fitxers dolents donen None i no fan petar el programa
 crear_fitxer("prova_l2.csv", "latencia\n12.5\n-1\n14\n")
 s = io_handler.llegir_fitxer("prova_l2.csv")
 comprovar("CSV amb el format de L2", (s["enviats"], s["perduts"]), (3, 1))
@@ -71,10 +77,11 @@ crear_fitxer("prova_buida.csv", "")
 comprovar("fitxer buit", io_handler.llegir_fitxer("prova_buida.csv"), None)
 
 print("--- flux complet ---")
+# Tot el pipeline amb els fitxers d'exemple: el cable ha de guanyar al mobil
 eth = cli.fer_analisi("data/ethernet_casa.csv")
 mob = cli.fer_analisi("data/mobil_4g.json")
 millor = True
-for i in range(3):
+for i in range(3):  # els 3 perfils; eth[2] son els resultats de puntuar_tots()
     if eth[2][i]["puntuacio"] <= mob[2][i]["puntuacio"]:
         millor = False
 comprovar("Ethernet puntua millor que mòbil", millor, True)
