@@ -2,19 +2,20 @@
 
 Projecte final de FES (UAB, curs 2026-2027).
 
-NetPulse llegeix una traça de latències (CSV o JSON), calcula la latència, el jitter i la pèrdua de paquets, i puntua la connexió per a tres usos: videojocs, videotrucades i streaming. Al final dona algunes recomanacions.
+NetPulse llegeix un fitxer amb les latències d'una connexió (CSV o JSON), calcula la latència, el jitter i la pèrdua de paquets, i puntua la connexió per a tres usos: videojocs, videotrucades i streaming. Al final dona algunes recomanacions.
 
 Versió beta (lliurament 3).
 
 ## Com executar-ho
 
-Només cal Python 3.10 o superior, no fa falta instal·lar cap llibreria.
+Només cal Python 3, no fa falta instal·lar res.
 
 ```
-python main.py                       # menú
-python main.py data/wifi_casa.csv    # analitza un fitxer directament
-python -m unittest -v                # proves
+python main.py     # menú
+python proves.py   # proves
 ```
+
+Al menú, tria l'opció 1 i escriu per exemple `data/wifi_casa.csv`.
 
 ## Format dels fitxers
 
@@ -26,15 +27,14 @@ A `data/` hi ha fitxers d'exemple. `erroni.csv` té un error a propòsit per pro
 ## Estructura
 
 ```
-main.py
+main.py            arrenca el menú
+proves.py          proves del programa
 netpulse/
-    models.py       classes de dades
-    io_handler.py   lectura de CSV i JSON
+    io_handler.py   lectura dels fitxers
     analyzer.py     latència, jitter i pèrdua
     scorer.py       puntuació i categories
     recommender.py  recomanacions
     storage.py      historial (data/history.json)
-    cli.py          menú
-tests/
-    test_netpulse.py
+    cli.py          menú i informe
+data/              fitxers d'exemple
 ```
