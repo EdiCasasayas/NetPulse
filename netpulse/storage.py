@@ -1,35 +1,43 @@
-# Historial de les analisis (data/history.json)
+# Historial de les analisis a data/history.json
 
 import json
-import os
 from datetime import datetime
 
-DEFAULT_PATH = os.path.join("data", "history.json")
+FITXER_HISTORIAL = "data/history.json"
 
 
-def load_history(path=DEFAULT_PATH):
-    if not os.path.isfile(path):
-        return []
+def carregar_historial():
     try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-    except json.JSONDecodeError:
-        return []  # si el fitxer esta malament comencem de zero
-    return data if isinstance(data, list) else []
+        fitxer = open(FITXER_HISTORIAL, "r", encoding="utf-8")
+    except FileNotFoundError:
+        return []  # encara no hi ha historial
+    try:
+        historial = json.load(fitxer)
+    except ValueError:
+        historial = []  # si el fitxer esta malament comencem de zero
+    fitxer.close()
+    return historial
 
 
-def save_report(report, path=DEFAULT_PATH):
-    history = load_history(path)
-    history.append({
+def desar_analisi(sessio, metriques, resultats):
+    historial = carregar_historial()
+
+    puntuacions = {}
+    for resultat in resultats:
+        puntuacions[resultat["perfil"]] = resultat["puntuacio"]
+
+    nom = sessio["fitxer"].split("/")[-1]
+    historial.append({
         "data": datetime.now().strftime("%Y-%m-%d %H:%M"),
-        "fitxer": os.path.basename(report.session.source),
-        "connexio": report.session.connection_type,
-        "metriques": report.metrics.to_dict(),
-        "puntuacions": {e.profile: e.score for e in report.evaluations},
+        "fitxer": nom,
+        "connexio": sessio["connexio"],
+        "latencia": round(metriques["mitjana"], 2),
+        "jitter": round(metriques["jitter"], 2),
+        "perdua": round(metriques["perdua"], 2),
+        "puntuacions": puntuacions,
     })
-    folder = os.path.dirname(path)
-    if folder:
-        os.makedirs(folder, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(history, f, indent=2, ensure_ascii=False)
-    return len(history)
+
+    fitxer = open(FITXER_HISTORIAL, "w", encoding="utf-8")
+    json.dump(historial, fitxer, indent=2, ensure_ascii=False)
+    fitxer.close()
+    return len(historial)

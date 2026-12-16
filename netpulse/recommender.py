@@ -1,31 +1,40 @@
 # Recomanacions segons el que surt malament
 
-from netpulse.models import AnalysisReport
-from netpulse.scorer import PROFILES
+from netpulse.scorer import PERFILS
 
-METRIC_LABELS = {"latencia": "latència", "jitter": "jitter", "perdua": "pèrdua de paquets"}
-NAMES = {"videojocs": "jugar en línia", "videotrucades": "fer videotrucades", "streaming": "veure streaming"}
-
-
-def recommend(metrics, evaluations):
-    tips = []
-    if metrics.sent == metrics.lost:
-        return ["No s'ha rebut cap paquet: comprova que el dispositiu tingui connexió."]
-    for ev in evaluations:
-        if ev.category in ("Deficient", "Crítica"):
-            worst = min(ev.subscores, key=ev.subscores.get)
-            tips.append(f"Per {NAMES[ev.profile]} la connexió és {ev.category.lower()}; "
-                        f"el que més penalitza és: {METRIC_LABELS[worst]}.")
-    if metrics.avg_ms > PROFILES["videojocs"]["latencia"][1]:
-        tips.append("Latència alta: connecta't per cable o tria un servidor més proper.")
-    if metrics.jitter_ms > PROFILES["videotrucades"]["jitter"][0]:
-        tips.append("Jitter elevat: evita descàrregues simultànies i allunya't d'interferències Wi-Fi.")
-    if metrics.loss_pct() > PROFILES["videojocs"]["perdua"][1]:
-        tips.append("Pèrdua de paquets alta: revisa el senyal Wi-Fi, el cablejat o reinicia el router.")
-    if not tips:
-        tips.append("La connexió és bona per a tots els usos analitzats.")
-    return tips
+NOMS_METRIQUES = {"latencia": "latència", "jitter": "jitter", "perdua": "pèrdua de paquets"}
+NOMS_PERFILS = {"videojocs": "jugar en línia", "videotrucades": "fer videotrucades",
+                "streaming": "veure streaming"}
 
 
-def build_report(session, metrics, evaluations):
-    return AnalysisReport(session, metrics, evaluations, recommend(metrics, evaluations))
+def pitjor_metrica(subs):
+    pitjor = "latencia"
+    for metrica, valor in subs.items():
+        if valor < subs[pitjor]:
+            pitjor = metrica
+    return pitjor
+
+
+def recomanacions(metriques, resultats):
+    consells = []
+
+    if metriques["enviats"] == metriques["perduts"]:
+        consells.append("No s'ha rebut cap paquet: comprova que el dispositiu tingui connexió.")
+        return consells
+
+    for resultat in resultats:
+        if resultat["categoria"] == "Deficient" or resultat["categoria"] == "Crítica":
+            pitjor = pitjor_metrica(resultat["subs"])
+            consells.append(f"Per {NOMS_PERFILS[resultat['perfil']]} la connexió és "
+                            f"{resultat['categoria'].lower()}; el que més penalitza és: {NOMS_METRIQUES[pitjor]}.")
+
+    if metriques["mitjana"] > PERFILS["videojocs"]["latencia"][1]:
+        consells.append("Latència alta: connecta't per cable o tria un servidor més proper.")
+    if metriques["jitter"] > PERFILS["videotrucades"]["jitter"][0]:
+        consells.append("Jitter elevat: evita descàrregues simultànies i allunya't d'interferències Wi-Fi.")
+    if metriques["perdua"] > PERFILS["videojocs"]["perdua"][1]:
+        consells.append("Pèrdua de paquets alta: revisa el senyal Wi-Fi, el cablejat o reinicia el router.")
+
+    if len(consells) == 0:
+        consells.append("La connexió és bona per a tots els usos analitzats.")
+    return consells

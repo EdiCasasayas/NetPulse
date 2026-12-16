@@ -1,61 +1,80 @@
 # Puntuacio de 0 a 100 per a cada perfil i categoria
 
-from netpulse.models import ProfileEvaluation
-
-# (valor bo -> 100 punts, valor dolent -> 0 punts)
-PROFILES = {
+# per a cada metrica: (valor bo -> 100 punts, valor dolent -> 0 punts)
+# i els pesos (latencia, jitter, perdua)
+PERFILS = {
     "videojocs": {
-        "latencia": (30, 150), "jitter": (5, 40), "perdua": (0.5, 5),
-        "pesos": {"latencia": 0.5, "jitter": 0.3, "perdua": 0.2},
+        "latencia": (30, 150),
+        "jitter": (5, 40),
+        "perdua": (0.5, 5),
+        "pesos": (0.5, 0.3, 0.2),
     },
     "videotrucades": {
-        "latencia": (80, 300), "jitter": (10, 50), "perdua": (1, 8),
-        "pesos": {"latencia": 0.3, "jitter": 0.35, "perdua": 0.35},
+        "latencia": (80, 300),
+        "jitter": (10, 50),
+        "perdua": (1, 8),
+        "pesos": (0.3, 0.35, 0.35),
     },
     "streaming": {
-        "latencia": (150, 600), "jitter": (30, 150), "perdua": (2, 10),
-        "pesos": {"latencia": 0.15, "jitter": 0.25, "perdua": 0.6},
+        "latencia": (150, 600),
+        "jitter": (30, 150),
+        "perdua": (2, 10),
+        "pesos": (0.15, 0.25, 0.6),
     },
 }
 
-CATEGORIES = [(85, "Excel·lent"), (65, "Acceptable"), (40, "Deficient"), (0, "Crítica")]
-CRITICAL_CAP = 39.9
+LIMIT_CRITICA = 39.9
 
 
-def subscore(value, good, bad):
-    if value <= good:
-        return 100.0
-    if value >= bad:
-        return 0.0
-    return 100.0 * (bad - value) / (bad - good)
+def subpuntuacio(valor, limits):
+    bo = limits[0]
+    dolent = limits[1]
+    if valor <= bo:
+        return 100
+    if valor >= dolent:
+        return 0
+    # entre els dos fem una regla de tres (interpolacio lineal)
+    return 100 * (dolent - valor) / (dolent - bo)
 
 
-def category(score):
-    for limit, name in CATEGORIES:
-        if score >= limit:
-            return name
-    return "Crítica"
+def categoria(puntuacio):
+    if puntuacio >= 85:
+        return "Excel·lent"
+    elif puntuacio >= 65:
+        return "Acceptable"
+    elif puntuacio >= 40:
+        return "Deficient"
+    else:
+        return "Crítica"
 
 
-def evaluate_profile(metrics, profile):
-    cfg = PROFILES[profile]
-    if metrics.sent == metrics.lost:
-        subs = {"latencia": 0.0, "jitter": 0.0, "perdua": 0.0}
+def puntuar_perfil(metriques, perfil):
+    limits = PERFILS[perfil]
+
+    if metriques["enviats"] == metriques["perduts"]:
+        subs = {"latencia": 0, "jitter": 0, "perdua": 0}
     else:
         subs = {
-            "latencia": subscore(metrics.avg_ms, *cfg["latencia"]),
-            "jitter": subscore(metrics.jitter_ms, *cfg["jitter"]),
-            "perdua": subscore(metrics.loss_pct(), *cfg["perdua"]),
+            "latencia": subpuntuacio(metriques["mitjana"], limits["latencia"]),
+            "jitter": subpuntuacio(metriques["jitter"], limits["jitter"]),
+            "perdua": subpuntuacio(metriques["perdua"], limits["perdua"]),
         }
-    score = 0.0
-    for name, weight in cfg["pesos"].items():
-        score = score + subs[name] * weight
-    # si una metrica arriba al valor dolent, com a molt Critica
-    if min(subs.values()) == 0.0:
-        score = min(score, CRITICAL_CAP)
-    score = round(score, 1)
-    return ProfileEvaluation(profile, score, category(score), subs)
+
+    pesos = limits["pesos"]
+    puntuacio = subs["latencia"] * pesos[0] + subs["jitter"] * pesos[1] + subs["perdua"] * pesos[2]
+
+    # si alguna metrica arriba al valor dolent, com a molt Critica
+    if subs["latencia"] == 0 or subs["jitter"] == 0 or subs["perdua"] == 0:
+        if puntuacio > LIMIT_CRITICA:
+            puntuacio = LIMIT_CRITICA
+
+    puntuacio = round(puntuacio, 1)
+    return {"perfil": perfil, "puntuacio": puntuacio,
+            "categoria": categoria(puntuacio), "subs": subs}
 
 
-def evaluate_all(metrics):
-    return [evaluate_profile(metrics, p) for p in PROFILES]
+def puntuar_tots(metriques):
+    resultats = []
+    for perfil in PERFILS:
+        resultats.append(puntuar_perfil(metriques, perfil))
+    return resultats

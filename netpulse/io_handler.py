@@ -1,89 +1,132 @@
-# Lectura dels fitxers CSV i JSON
+# Lectura dels fitxers de dades (CSV o JSON)
 
-import csv
 import json
-import os
-
-from netpulse.models import ConnectionSession, PacketSample
-
-# maneres d'indicar que un paquet s'ha perdut
-LOST_MARKERS = ("-1", "", "lost", "perdut", "none", "null")
 
 
-class TraceFormatError(Exception):
-    pass
-
-
-def _parse_latency(value, line):
-    if value is None:
-        return None
-    text = str(value).strip().lower()
-    if text in LOST_MARKERS:
-        return None
+def convertir_valor(text):
+    # retorna la latencia, -1 si el paquet s'ha perdut o None si el valor no val
+    text = text.strip()
+    if text == "" or text == "-1":
+        return -1
     try:
-        latency = float(text.replace(",", "."))
+        valor = float(text)
     except ValueError:
-        raise TraceFormatError(f"Valor no numèric a la línia {line}: '{value}'")
-    if latency == -1:
         return None
-    if latency < 0:
-        raise TraceFormatError(f"Latència negativa a la línia {line}: {latency}")
-    return latency
+    if valor < 0:
+        return None
+    return valor
 
 
-def load_csv(path):
-    # columna latency_ms, o una sola columna com al CSV de L2
-    samples = []
-    with open(path, newline="", encoding="utf-8") as f:
-        reader = csv.reader(f)
-        header = next(reader, None)
-        if header is None:
-            raise TraceFormatError("El fitxer CSV és buit")
-        header = [h.strip().lower() for h in header]
-        if "latency_ms" in header:
-            col = header.index("latency_ms")
-        elif len(header) == 1:
-            col = 0
+def llegir_csv(nom_fitxer):
+    fitxer = open(nom_fitxer, "r", encoding="utf-8")
+    linies = fitxer.readlines()
+    fitxer.close()
+
+    if len(linies) == 0:
+        print("Error: el fitxer CSV és buit")
+        return None
+
+    # busquem la columna de la latencia a la primera linia
+    capcalera = linies[0].strip().lower().split(",")
+    if "latency_ms" in capcalera:
+        columna = capcalera.index("latency_ms")
+    elif len(capcalera) == 1:
+        columna = 0  # format de L2, una sola columna
+    else:
+        print("Error: falta la columna 'latency_ms'")
+        return None
+
+    valors = []
+    num_linia = 1
+    for linia in linies[1:]:
+        num_linia += 1
+        if linia.strip() == "":
+            continue
+        parts = linia.strip().split(",")
+        valor = convertir_valor(parts[columna])
+        if valor is None:
+            print(f"Error: valor incorrecte a la línia {num_linia}: '{parts[columna].strip()}'")
+            return None
+        valors.append(valor)
+    return valors
+
+
+def llegir_json(nom_fitxer):
+    fitxer = open(nom_fitxer, "r", encoding="utf-8")
+    try:
+        dades = json.load(fitxer)
+    except ValueError:
+        fitxer.close()
+        print("Error: el JSON no té un format correcte")
+        return None, None
+    fitxer.close()
+
+    if "samples" not in dades:
+        print("Error: el JSON ha de tenir una llista 'samples'")
+        return None, None
+
+    valors = []
+    for i, mostra in enumerate(dades["samples"]):
+        if mostra is None:
+            valors.append(-1)
         else:
-            raise TraceFormatError("Falta la columna 'latency_ms' a la capçalera")
-        for n, row in enumerate(reader, start=2):
-            if not row or all(c.strip() == "" for c in row):
-                continue  # linia buida
-            value = row[col] if col < len(row) else ""
-            samples.append(PacketSample(len(samples) + 1, _parse_latency(value, n)))
-    return samples, None
+            valor = convertir_valor(str(mostra))
+            if valor is None:
+                print(f"Error: valor incorrecte a la mostra {i + 1}: '{mostra}'")
+                return None, None
+            valors.append(valor)
+
+    connexio = None
+    if "connection_type" in dades:
+        connexio = dades["connection_type"]
+    return valors, connexio
 
 
-def load_json(path):
-    # {"connection_type": "wifi", "samples": [12.1, null, ...]}
-    with open(path, encoding="utf-8") as f:
-        try:
-            data = json.load(f)
-        except json.JSONDecodeError as e:
-            raise TraceFormatError(f"JSON mal format: {e.msg} (línia {e.lineno})")
-    if isinstance(data, list):
-        raw, conn = data, None
-    elif isinstance(data, dict) and isinstance(data.get("samples"), list):
-        raw, conn = data["samples"], data.get("connection_type")
+def llegir_fitxer(nom_fitxer, connexio=None):
+    # retorna un diccionari amb la sessio, o None si hi ha algun error
+    if nom_fitxer[-4:] == ".csv":
+        tipus = "csv"
+    elif nom_fitxer[-5:] == ".json":
+        tipus = "json"
     else:
-        raise TraceFormatError("El JSON ha de tenir una llista 'samples'")
-    samples = []
-    for i, item in enumerate(raw, start=1):
-        value = item.get("latency_ms") if isinstance(item, dict) else item
-        samples.append(PacketSample(i, _parse_latency(value, i)))
-    return samples, conn
+        print("Error: format no suportat, fes servir .csv o .json")
+        return None
 
+    try:
+        if tipus == "csv":
+            valors = llegir_csv(nom_fitxer)
+            connexio_fitxer = None
+        else:
+            valors, connexio_fitxer = llegir_json(nom_fitxer)
+    except FileNotFoundError:
+        print(f"Error: no s'ha trobat el fitxer {nom_fitxer}")
+        return None
 
-def load_session(path, connection_type=None):
-    if not os.path.isfile(path):
-        raise FileNotFoundError(f"No s'ha trobat el fitxer: {path}")
-    ext = os.path.splitext(path)[1].lower()
-    if ext == ".csv":
-        samples, conn = load_csv(path)
-    elif ext == ".json":
-        samples, conn = load_json(path)
-    else:
-        raise TraceFormatError("Format no suportat. Fes servir .csv o .json")
-    if len(samples) == 0:
-        raise TraceFormatError("El fitxer no conté cap paquet")
-    return ConnectionSession(path, samples, connection_type or conn or "desconegut")
+    if valors is None:
+        return None
+    if len(valors) == 0:
+        print("Error: el fitxer no té cap paquet")
+        return None
+
+    # separem els paquets rebuts dels perduts, com a L2
+    latencies = []
+    perduts = 0
+    for valor in valors:
+        if valor == -1:
+            perduts += 1
+        else:
+            latencies.append(valor)
+
+    if connexio is None:
+        connexio = connexio_fitxer
+    if connexio is None:
+        connexio = "desconegut"
+
+    sessio = {
+        "fitxer": nom_fitxer,
+        "connexio": connexio,
+        "latencies": latencies,
+        "enviats": len(valors),
+        "perduts": perduts,
+    }
+    return sessio

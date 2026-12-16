@@ -1,30 +1,64 @@
-# Calcul de latencia, jitter i perdua de paquets
-
-from netpulse.models import NetworkMetrics
+# Calcul de la latencia, el jitter i la perdua de paquets
 
 
-def average(values):
-    total = 0
-    for v in values:
-        total = total + v
-    return total / len(values)
+def mitjana(llista):
+    suma = 0
+    for valor in llista:
+        suma += valor
+    return suma / len(llista)
 
 
-def jitter(latencies):
-    # mitjana de les diferencies entre latencies seguides (com a L2)
+def minim(llista):
+    petit = llista[0]
+    for valor in llista:
+        if valor < petit:
+            petit = valor
+    return petit
+
+
+def maxim(llista):
+    gran = llista[0]
+    for valor in llista:
+        if valor > gran:
+            gran = valor
+    return gran
+
+
+def calcular_jitter(latencies):
+    # mitjana de les diferencies entre cada latencia i l'anterior
     if len(latencies) < 2:
-        return 0.0
-    diffs = []
+        return 0
+    diferencies = []
     for i in range(1, len(latencies)):
-        diffs.append(abs(latencies[i] - latencies[i - 1]))
-    return average(diffs)
+        diferencia = latencies[i] - latencies[i - 1]
+        if diferencia < 0:
+            diferencia = -diferencia
+        diferencies.append(diferencia)
+    return mitjana(diferencies)
 
 
-def analyze(session):
-    lat = session.latencies()
-    sent = session.sent_count()
-    lost = session.lost_count()
-    if len(lat) == 0:
-        # s'han perdut tots, no es pot calcular res
-        return NetworkMetrics(0.0, 0.0, 0.0, 0.0, sent, lost)
-    return NetworkMetrics(average(lat), min(lat), max(lat), jitter(lat), sent, lost)
+def analitzar(sessio):
+    latencies = sessio["latencies"]
+    enviats = sessio["enviats"]
+    perduts = sessio["perduts"]
+
+    if enviats > 0:
+        percentatge_perdua = perduts / enviats * 100
+    else:
+        percentatge_perdua = 0
+
+    # si s'han perdut tots no podem calcular la latencia
+    if len(latencies) == 0:
+        return {"mitjana": 0, "minim": 0, "maxim": 0, "jitter": 0,
+                "enviats": enviats, "perduts": perduts, "perdua": percentatge_perdua}
+
+    metriques = {
+        "mitjana": mitjana(latencies),
+        "minim": minim(latencies),
+        "maxim": maxim(latencies),
+        "jitter": calcular_jitter(latencies),
+        "enviats": enviats,
+        "perduts": perduts,
+        "perdua": percentatge_perdua,
+    }
+    return metriques
